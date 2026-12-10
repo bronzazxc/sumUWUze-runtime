@@ -9,22 +9,75 @@ Supports the OpenAI-compatible Chat Completions API and the Anthropic Messages
 API. The examples below use OpenCode V2 and OpenRouter. Selection is deterministic;
 no PyTorch, GPU, or trained weights are required.
 
-## Installation
+## One-command launch
 
-Requires Python 3.11 or later. On Linux/macOS:
+Requires **Python 3.11+**, **OpenCode V2** in your `PATH`, and a configured model
+provider in OpenCode. On Linux/macOS, clone the private repository and run:
 
 ```bash
 git clone https://github.com/bronzazxc/sumUWUze-runtime.git
 cd sumUWUze-runtime
+./start.sh /absolute/path/to/your/project
+```
+
+No configuration editing or virtual environment activation is needed. The command:
+
+1. Creates `.venv` and installs the package and dependencies on the first run.
+2. Resolves your project and Python paths, starts the proxy on loopback, and
+   chooses a free port if port 8090 is occupied.
+3. Adds a temporary project configuration for the provider endpoint, MCP recovery,
+   and automatic checkpoints, preserving existing configuration values.
+4. Opens OpenCode with `--standalone` so the new configuration is loaded without
+   stopping your existing shared OpenCode service.
+5. Stops its proxy and restores the original project configuration on normal exit
+   or Ctrl+C. A later launch can recover an interrupted setup when its file has
+   not been edited externally.
+
+Existing JSON and JSONC files are supported. An existing file is backed up before
+it is changed and restored byte-for-byte, including comments and file permissions.
+If the launcher creates a new configuration file, it removes it on exit. If you
+edit the managed file while the launcher is active, your edits are preserved and
+an explicit recovery message points to the backup instead of overwriting them.
+Backups and history remain in the private `.sumuwuze/` directory.
+
+The provider is inferred from a configured `provider/model` value, falling back
+to OpenRouter. Existing API credentials remain managed by OpenCode; the launcher
+does not copy global API keys into the project. You can override provider settings:
+
+```bash
+./start.sh /path/to/project --provider openrouter
+./start.sh /path/to/project --provider custom --upstream https://example.com/v1
+./start.sh /path/to/project --continue
+./start.sh /path/to/project --proxy-only
+./start.sh --help
+```
+
+With no project argument, the current directory is used. `--proxy-only` keeps the
+proxy and temporary configuration active until Ctrl+C without opening the TUI.
+Managed system policies can still prevent an endpoint or MCP override. The launcher
+requires V2 and supports POSIX systems; it does not install OpenCode or create API
+credentials. Dependency installation may need internet access. Opening the normal
+OpenCode UI does not itself run an automated coding prompt.
+
+The local checkpoint uses the estimated budgets documented below. Regular model
+requests remain billed by your provider. This command manages a local launch;
+it does not install an autostart service or enable a public network listener.
+
+## Manual installation
+
+For manual control instead of `start.sh`:
+
+```bash
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install .
 ```
 
 This repository is private, so your GitHub account must have access. To update,
-run `git pull`, then run `python -m pip install .` again.
+run `git pull`; the next `./start.sh` installs changed local runtime code when needed.
+For a manual installation, run `python -m pip install .` again.
 
-## Quick start
+## Manual proxy setup
 
 ```bash
 python -m sumuwuze --config examples/settings.json serve --port 8090
@@ -58,7 +111,7 @@ are replayed unchanged. Unseen historical output is preserved when you connect
 partway through a session. Starting the proxy alone does not connect it to an
 existing session; the client must use its endpoint.
 
-## Automatic whole-history checkpoints
+## Manual whole-history checkpoint setup
 
 This mode also archives older, completed tool-call/result pairs, including large
 tool arguments, and retains bounded checkpoint memory plus recent history.
@@ -98,14 +151,17 @@ Tune them for your model, leaving room for hidden instructions, tool definitions
 and generated output. The required relationship is `keep_recent < target < trigger`.
 The example values do not guarantee that every provider's context window will fit.
 
-Checkpoints are explicitly enabled; they are disabled in the basic
+The one-command launcher enables checkpoints automatically. In manual setup,
+checkpoints are explicitly enabled; they are disabled in the basic
 [settings.json](examples/settings.json). If recovery is unavailable or protected
 context exceeds the budget, the proxy returns an error instead of sending an
 oversized request or creating a paid summary.
 
 ## Local data storage
 
-Both example profiles use `.sumuwuze/` in this repository's root. Relative paths
+The launcher stores per-project settings, backups, logs, and history under
+`.sumuwuze/projects/<project-hash>/` in the clone. Both manual example profiles
+use `.sumuwuze/` in this repository's root. Relative paths
 are resolved from the settings file, not your shell's current directory. This
 folder contains original text and SQLite state and is excluded from Git.
 
@@ -166,6 +222,8 @@ HTTP routes: `/health`, `/v1/models`, `/v1/chat/completions`, `/v1/messages`,
 
 | Symptom | What to check |
 | --- | --- |
+| Launcher fails before setup | Check Python 3.11+, OpenCode V2 in PATH, and a valid project directory. |
+| Configuration was edited during launch | Your file is preserved; inspect the backup and transaction record in the printed state directory. |
 | OpenCode cannot connect | Is `serve` running? Do the port and `baseURL` match? Has the client loaded the configuration? |
 | 409 `restore_tool_missing` | Is MCP running? Is the recovery tool declared and allowed by permissions? |
 | 413 `budget_unreachable` | Check the size of protected instructions, the recent tail, and the target budget. |

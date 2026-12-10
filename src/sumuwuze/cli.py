@@ -33,6 +33,15 @@ def main() -> None:
     commands = parser.add_subparsers(dest='command', required=True)
     serve = commands.add_parser('serve')
     serve.add_argument('--port', type=int, default=8090)
+    serve.add_argument('--fd', type=int, help=argparse.SUPPRESS)
+    start = commands.add_parser('start', help='Configure a project, start the proxy, and open OpenCode')
+    start.add_argument('project', nargs='?', type=Path, default=Path.cwd())
+    start.add_argument('--state-dir', type=Path, default=Path(os.environ.get('XDG_STATE_HOME', str(Path.home() / '.local/state'))) / 'sumuwuze')
+    start.add_argument('--provider', help='Provider ID; defaults to the configured model provider or openrouter')
+    start.add_argument('--upstream', help='Real provider API base URL')
+    start.add_argument('--port', type=int, default=8090)
+    start.add_argument('--proxy-only', action='store_true', help='Keep the proxy running without opening the TUI')
+    start.add_argument('--continue', dest='continue_session', action='store_true', help='Continue the last OpenCode session')
     project = commands.add_parser('project')
     project.add_argument('--input', type=Path, required=True)
     project.add_argument('--output', type=Path, required=True)
@@ -52,12 +61,20 @@ def main() -> None:
     replay.add_argument('--session', required=True)
     replay.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
+    if args.command == 'start':
+        from .launcher import run
+        from .setup import SetupError
+
+        try:
+            parser.exit(run(args))
+        except (SetupError, OSError) as exc:
+            parser.exit(1, f'sumuwuze: {exc}\n')
     settings = settings_from_environment(args.config)
     if args.command == 'serve':
         import uvicorn
         from .server import make_app
 
-        uvicorn.run(make_app(settings), host='127.0.0.1', port=args.port)
+        uvicorn.run(make_app(settings), host='127.0.0.1', port=args.port, fd=args.fd)
     elif args.command == 'project':
         from pydantic import TypeAdapter
 

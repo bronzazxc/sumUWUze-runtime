@@ -1,16 +1,17 @@
 # sumUWUze
 
-Локальный прокси для OpenCode: сокращает контекст перед отправкой LLM и хранит
-оригиналы для восстановления. Работает на CPU, без отдельного LLM-вызова для
-сводки. Обычные запросы к вашему провайдеру остаются платными.
+A local proxy for OpenCode that reduces context before sending it to an LLM and
+keeps the originals available for recovery. Compression runs on your CPU without
+a separate LLM summarization call. Regular requests to your model provider are
+still billed by that provider.
 
-Поддерживаются OpenAI-совместимый Chat Completions API и Anthropic Messages API.
-Примеры ниже — для OpenCode V2 и OpenRouter. Селектор детерминированный;
-Torch, GPU и обученные веса для запуска не нужны.
+Supports the OpenAI-compatible Chat Completions API and the Anthropic Messages
+API. The examples below use OpenCode V2 and OpenRouter. Selection is deterministic;
+no PyTorch, GPU, or trained weights are required.
 
-## Установка
+## Installation
 
-Python 3.11 или новее. Команды для Linux/macOS:
+Requires Python 3.11 or later. On Linux/macOS:
 
 ```bash
 git clone https://github.com/bronzazxc/sumUWUze-runtime.git
@@ -20,23 +21,23 @@ source .venv/bin/activate
 python -m pip install .
 ```
 
-Для приватного репозитория понадобится доступ к GitHub-аккаунту владельца или
-приглашение. Для обновления кода: `git pull`, затем снова `python -m pip install .`.
+This repository is private, so your GitHub account must have access. To update,
+run `git pull`, then run `python -m pip install .` again.
 
-## Быстрый запуск
+## Quick start
 
 ```bash
 python -m sumuwuze --config examples/settings.json serve --port 8090
 ```
 
-Прокси слушает `127.0.0.1:8090`. Проверка во втором терминале:
+The proxy listens on `127.0.0.1:8090`. Check it from another terminal:
 
 ```bash
 curl http://127.0.0.1:8090/health
 ```
 
-Объедините [examples/opencode.json](examples/opencode.json) с настройками своего
-проекта OpenCode. Главный параметр:
+Merge [examples/opencode.json](examples/opencode.json) into your OpenCode project
+configuration. The key setting is:
 
 ```json
 {
@@ -48,101 +49,103 @@ curl http://127.0.0.1:8090/health
 }
 ```
 
-Сохранённые в OpenCode провайдер и API-ключ продолжают использоваться.
-Открытый клиент может потребовать перезапуска, чтобы прочитать новые настройки.
-Пока шлюз остановлен, клиент с этим endpoint не сможет обратиться к провайдеру.
+OpenCode continues to use your configured provider credentials. You may need to
+restart the client to load the new settings. While the proxy is stopped, a client
+configured with this endpoint cannot reach the provider.
 
-В этом простом режиме сокращаются **новые большие результаты инструментов**.
-Ранее отправленные выдержки повторяются без изменения. Старая неизвестная история
-при подключении посередине сессии сохраняется. Сам запуск процесса без настройки
-endpoint не подключает его к существующей сессии.
+This basic mode shortens **new, large tool results**. Previously selected excerpts
+are replayed unchanged. Unseen historical output is preserved when you connect
+partway through a session. Starting the proxy alone does not connect it to an
+existing session; the client must use its endpoint.
 
-## Автоматический checkpoint всей истории
+## Automatic whole-history checkpoints
 
-Этот режим дополнительно архивирует старые законченные пары вызов–результат,
-включая большие аргументы инструментов, и сохраняет ограниченную память и недавний
-хвост. Для восстановления нужен MCP.
+This mode also archives older, completed tool-call/result pairs, including large
+tool arguments, and retains bounded checkpoint memory plus recent history.
+MCP recovery is required.
 
-1. Остановите обычный экземпляр прокси и запустите профиль checkpoint:
+1. Stop the basic proxy instance and start the checkpoint profile:
 
    ```bash
    python -m sumuwuze --config examples/checkpoint-settings.json serve --port 8090
    ```
 
-2. В [examples/checkpoint-opencode.json](examples/checkpoint-opencode.json)
-   замените оба `/ABSOLUTE/PATH/...` на настоящие абсолютные пути к Python из
-   вашего `.venv` и к файлу настроек. Объедините фрагмент с конфигурацией OpenCode,
-   сохранив собственные providers, MCP-серверы и правила permissions.
+2. In [examples/checkpoint-opencode.json](examples/checkpoint-opencode.json),
+   replace both `/ABSOLUTE/PATH/...` placeholders with the actual absolute paths
+   to your virtual environment's Python executable and the settings file. Merge
+   the example into your OpenCode configuration, preserving your other providers,
+   MCP servers, and permission rules.
 
-3. Проверьте, что инструмент `archive_sumuwuze_restore` доступен агенту. Шлюз и MCP
-   должны использовать **один и тот же data_dir**. Полный запрет инструмента в
-   политике OpenCode может исключить его из отправляемых tools.
+3. Confirm that the agent can use `archive_sumuwuze_restore`. The proxy and MCP
+   server must share **the same `data_dir`**. A deny rule in OpenCode may exclude
+   the recovery tool from the tools sent to the model.
 
-В примере native `compaction.auto` и `compaction.background` выключены, чтобы
-OpenCode не создал свою сводку раньше шлюза. Ручной `/compact` всё ещё запускает
-штатную LLM-сводку. Исходная база сообщений OpenCode не переписывается: меняется
-только контекст исходящих запросов.
+The example disables native `compaction.auto` and `compaction.background` so that
+OpenCode does not summarize the history before the proxy handles it. Manual
+`/compact` still invokes OpenCode's native LLM summarization. The original OpenCode
+message database is preserved; only outgoing request context is transformed.
 
-Настройки профиля:
+Profile settings:
 
-| Параметр | Пример | Назначение |
+| Setting | Example | Purpose |
 | --- | ---: | --- |
-| `checkpoint_trigger_tokens` | 65000 | Когда строить новый checkpoint |
-| `checkpoint_target_tokens` | 32768 | До какого размера сократить |
-| `checkpoint_keep_recent_tokens` | 15000 | Сколько недавней истории оставить |
+| `checkpoint_trigger_tokens` | 65000 | When to create a new checkpoint |
+| `checkpoint_target_tokens` | 32768 | Target size after compaction |
+| `checkpoint_keep_recent_tokens` | 15000 | Amount of recent history to retain |
 
-**Это единицы локального оценочного счётчика, а не точные токены любого провайдера.**
-Значения примера нужно подобрать под модель с запасом на скрытые инструкции,
-инструменты и выход ответа. Должно выполняться `keep_recent < target < trigger`.
-Не используйте эти числа как универсальную гарантию от переполнения окна.
+**These values use the local estimated counter, not a provider's exact token count.**
+Tune them for your model, leaving room for hidden instructions, tool definitions,
+and generated output. The required relationship is `keep_recent < target < trigger`.
+The example values do not guarantee that every provider's context window will fit.
 
-Checkpoint включается явно; в обычном [settings.json](examples/settings.json)
-он выключен. Без доступного восстановления или при слишком большом защищённом
-контексте шлюз вернёт ошибку, а не отправит переполненный запрос или платную сводку.
+Checkpoints are explicitly enabled; they are disabled in the basic
+[settings.json](examples/settings.json). If recovery is unavailable or protected
+context exceeds the budget, the proxy returns an error instead of sending an
+oversized request or creating a paid summary.
 
-## Где хранятся данные
+## Local data storage
 
-По умолчанию оба примера используют `.sumuwuze/` в корне этого репозитория.
-Относительные пути разрешаются от файла настроек, не от текущего терминала.
-Каталог содержит оригиналы текстов и SQLite-состояние; он исключён из Git.
+Both example profiles use `.sumuwuze/` in this repository's root. Relative paths
+are resolved from the settings file, not your shell's current directory. This
+folder contains original text and SQLite state and is excluded from Git.
 
-Для постоянной работы можно задать абсолютный каталог:
+For persistent use, you can set an absolute directory:
 
 ```bash
 export SUMUWUZE_DATA_DIR="/absolute/private/path/sumuwuze-state"
 ```
 
-Он должен быть одинаковым у шлюза и MCP. Удобнее записать абсолютный `data_dir`
-в отдельный `settings.local.json`, а MCP и serve направить на этот файл. Переменные
-из одного терминала не обязательно наследуются уже запущенным OpenCode.
+The proxy and MCP server must use the same directory. You can also put an absolute
+`data_dir` in a separate `settings.local.json` and point both `serve` and MCP at
+that file. An already running OpenCode process may not inherit environment
+variables exported in another terminal.
 
-Не удаляйте этот каталог во время сессии как обычный кэш: там находятся закреплённые
-представления истории и оригиналы для восстановления. Встроенного шифрования и
-автоматической очистки нет. Используйте отдельный каталог для каждого доверенного
-локального пользователя.
+Keep this directory throughout a session: it holds pinned history representations
+and the originals needed for recovery. Built-in encryption and automatic cleanup
+are not provided. Use a separate directory for each trusted local user.
 
-## API-ключи и другой upstream
+## API keys and upstream providers
 
-Прокси передаёт credential клиента выбранному upstream. Альтернатива —
-`SUMUWUZE_UPSTREAM_API_KEY` в окружении прокси. Не записывайте ключ в Git.
-Для другого провайдера измените `upstream_url` или задайте
-`SUMUWUZE_UPSTREAM_URL`; конечный URL должен соответствовать используемому API.
+The proxy forwards the client's credential to the configured upstream. Alternatively,
+set `SUMUWUZE_UPSTREAM_API_KEY` in the proxy's environment. Keep keys out of Git.
+To use another provider, change `upstream_url` or set `SUMUWUZE_UPSTREAM_URL`;
+the upstream URL must match the API you are using.
 
-Дополнительная локальная авторизация: `SUMUWUZE_LOCAL_TOKEN`, клиентский заголовок
-`X-Sumuwuze-Token`. Включайте её, только если ваш клиент умеет передавать этот
-заголовок. Весь сервис предназначен для локального использования и запускается
-на loopback, а не как готовый многопользовательский SaaS.
+Optional local authentication uses `SUMUWUZE_LOCAL_TOKEN` and the client header
+`X-Sumuwuze-Token`. Enable it only if your client can send that header. The service
+binds to loopback and is intended for local use. It is not a production multi-user
+SaaS deployment.
 
-## Восстановление и локальные команды
+## Recovery and local commands
 
-Выдержка содержит SHA-256 и путь к архиву. Агент с MCP может прочитать исходный
-фрагмент. Вручную:
+An excerpt includes the original's SHA-256 and archive path. An agent with MCP
+access can retrieve the original fragment. To read it manually:
 
 ```bash
 python -m sumuwuze --config examples/settings.json restore SHA256
 ```
 
-Другие команды:
+Other commands:
 
 ```bash
 python -m sumuwuze --help
@@ -150,42 +153,43 @@ python -m sumuwuze --config examples/settings.json project --input request.json 
 python -m sumuwuze --config examples/settings.json compact --input request.json --output checkpoint.json --target 32768 --keep-recent 15000
 ```
 
-`project` выдаёт преобразованный body. `compact` — объект с `body` и `stats`;
-он требует объявленного restore tool и подходящей истории. Эти локальные команды
-сами не вызывают LLM. CLI не перезаписывает существующий output.
+`project` outputs the transformed request body. `compact` outputs an object with
+`body` and `stats`; successful compaction requires a declared recovery tool and
+eligible history. These local commands do not call an LLM. The CLI refuses to
+overwrite an existing output file.
 
-HTTP-маршруты: `/health`, `/v1/models`, `/v1/chat/completions`, `/v1/messages`,
-`/v1/messages/count_tokens`, `/v1/context/compact`. Справочник настроек:
+HTTP routes: `/health`, `/v1/models`, `/v1/chat/completions`, `/v1/messages`,
+`/v1/messages/count_tokens`, and `/v1/context/compact`. Configuration reference:
 [src/sumuwuze/models.py](src/sumuwuze/models.py).
 
-## Если что-то пошло не так
+## Troubleshooting
 
-| Симптом | Что проверить |
+| Symptom | What to check |
 | --- | --- |
-| OpenCode не подключается | Запущен ли serve, совпадают ли port и baseURL, применились ли настройки клиента |
-| 409 `restore_tool_missing` | MCP запущен, инструмент объявлен в tools и не запрещён permissions |
-| 413 `budget_unreachable` | Размер защищённых инструкций, recent tail и целевой бюджет |
-| 503 о локальном состоянии | Каталог, права доступа, наличие архивов и ledger; не удалялся ли data_dir |
-| 401 | Upstream credential или клиентский заголовок при включённом local token |
-| Контекст не уменьшается | Результаты могут быть малы, защищены или историческими; checkpoint по умолчанию выключен |
+| OpenCode cannot connect | Is `serve` running? Do the port and `baseURL` match? Has the client loaded the configuration? |
+| 409 `restore_tool_missing` | Is MCP running? Is the recovery tool declared and allowed by permissions? |
+| 413 `budget_unreachable` | Check the size of protected instructions, the recent tail, and the target budget. |
+| 503 reporting unavailable local state | Check directory permissions, archives, and the ledger. Was `data_dir` deleted? |
+| 401 | Check the upstream credential or the client header when local authentication is enabled. |
+| Context is not shrinking | Results may be small, protected, or historical. Whole-history checkpoints are disabled by default. |
 
-## Ограничения
+## Limitations
 
-Сокращение может убрать нужный факт из активного контекста: тогда потребуется
-чтение архива и дополнительный ход модели. Реконструированные версии файлов
-отражают запрошенные write/edit, а не проверенное состояние диска. Новый checkpoint
-меняет префикс и может нарушить кэш провайдера; дальнейшие запросы повторяют
-закреплённое представление. Универсального ускорения и сохранения смысла нет.
-Обычная работа агента всё равно передаёт сохранённые в запросе данные вашему
-LLM-провайдеру. Этот проект — рабочий прототип.
+Compression can remove a needed fact from active context, requiring an archive
+read and an additional model turn. Reconstructed file versions reflect requested
+writes and edits, not verified current filesystem state. A new checkpoint changes
+the prefix and may invalidate the provider's cache; subsequent requests reuse the
+pinned representation. Speedups and semantic equivalence are not guaranteed.
+Regular agent requests still send retained context to your LLM provider. This
+project is a working prototype.
 
-## Проверка установки
+## Verify the installation
 
-После установки из корня репозитория:
+After installation, run from the repository root:
 
 ```bash
 python -m unittest discover -s tests -v
 ```
 
-Тесты используют искусственные данные и mock-транспорт. Они не требуют доступа
-к реальным сессиям, API-ключей или платных LLM-запросов.
+Tests use synthetic data and mock transports. They do not require real sessions,
+API keys, or paid LLM requests.

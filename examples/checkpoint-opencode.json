@@ -1,0 +1,38 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "providers": {
+    "openrouter": {
+      "settings": {
+        "baseURL": "http://127.0.0.1:8090/v1"
+      }
+    }
+  },
+  "compaction": {
+    "auto": false,
+    "background": false
+  },
+  "mcp": {
+    "servers": {
+      "archive": {
+        "type": "local",
+        "protocol": "legacy",
+        "codemode": false,
+        "command": [
+          "/ABSOLUTE/PATH/sumUWUze-runtime/.venv/bin/python",
+          "-m",
+          "sumuwuze",
+          "--config",
+          "/ABSOLUTE/PATH/sumUWUze-runtime/examples/checkpoint-settings.json",
+          "mcp"
+        ]
+      }
+    }
+  },
+  "permissions": [
+    {
+      "action": "archive_sumuwuze_restore",
+      "resource": "*",
+      "effect": "allow"
+    }
+  ]
+}

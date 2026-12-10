@@ -1,0 +1,38 @@
+# Local environments and generated files
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.mypy_cache/
+.pytest_cache/
+
+# Credentials and machine-specific settings
+.env
+.env.*
+*.local.json
+
+# Conversation history and persistent private state
+.sumuwuze/
+.runtime/
+.artifacts/
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
+*.log
+
+# Research and grant materials do not belong in this distribution
+/summ/
+/grant/
+/benchmarks/
+/evaluation/
+/datasets/
+model.py
+*.pt
+*.pth
+*.onnx

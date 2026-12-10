@@ -1,0 +1,10 @@
+{
+  "data_dir": "../.sumuwuze",
+  "upstream_url": "https://openrouter.ai/api/v1",
+  "min_output_chars": 8000,
+  "max_excerpt_chars": 3000,
+  "min_savings_ratio": 0.2,
+  "checkpoint_trigger_tokens": 65000,
+  "checkpoint_target_tokens": 32768,
+  "checkpoint_keep_recent_tokens": 15000
+}
